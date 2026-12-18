@@ -33,7 +33,7 @@
 </script>
 
 <div class="space-y-8 p-6">
-	<section data-shot="editor" class="max-w-2xl pl-6"><Editor bind:value {plugins} /></section>
-	<section data-shot="readonly" class="max-w-2xl pl-6"><Editor value={readonly} {plugins} readonly /></section>
+	<section data-shot="editor" class="max-w-2xl"><Editor bind:value {plugins} /></section>
+	<section data-shot="readonly" class="max-w-2xl"><Editor value={readonly} {plugins} readonly /></section>
 	<section data-shot="preview" class="prose max-w-2xl dark:prose-invert"><Preview blocks={value} {plugins} /></section>
 </div>

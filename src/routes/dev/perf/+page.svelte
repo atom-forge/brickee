@@ -33,10 +33,10 @@
 <p data-writes={writes} data-same={flat === initial}>writes: {writes}, same array: {flat === initial}</p>
 <div class="grid grid-cols-2 gap-4">
 	{#if raw}
-		<div class="pl-6"><Editor bind:value={flat} plugins={PLUGINS} {readonly} /></div>
+		<Editor bind:value={flat} plugins={PLUGINS} {readonly} />
 		{#if preview}<div class="prose"><Preview blocks={flat} plugins={PLUGINS} /></div>{/if}
 	{:else}
-		<div class="pl-6"><Editor bind:value={deep} plugins={PLUGINS} {readonly} /></div>
+		<Editor bind:value={deep} plugins={PLUGINS} {readonly} />
 		{#if preview}<div class="prose"><Preview blocks={deep} plugins={PLUGINS} /></div>{/if}
 	{/if}
 </div>

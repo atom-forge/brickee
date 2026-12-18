@@ -7,7 +7,6 @@
 </script>
 
 <div class="space-y-4">
-	<!-- pl-6: room for the block handles, drawn left of the editor -->
-	<div class="pl-6"><Editor bind:value placeholder="Start writing, or press '/' for blocks…" /></div>
+	<Editor bind:value placeholder="Start writing, or press '/' for blocks…" />
 	<p class="text-xs text-muted-contrast">{empty ? 'The document is empty.' : `${value.length} block(s)`}</p>
 </div>

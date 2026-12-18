@@ -49,7 +49,7 @@ The editor's floating menus (the formatting bar, the slash and Turn-into menus) 
 
 The editor takes its colours from the `@atom-forge/ui` theme tokens (`--color-surface`, `--color-frame`, `--color-muted-contrast`…), so it follows the host's light and dark mode. The preview's borders and captions are drawn from the text colour of the page.
 
-The block handles are drawn in a gutter **left of the editor's box**, about 22 px wide: give the element around the editor that much padding on the left, or the handles stick out of it.
+The block handles are drawn in a gutter **inside the editor's box**, its first 30 px on the left, so they never stick out of the element around it and the host page needs no extra padding for them. Every block's handle bar is always shown, very faintly, the full height of the block, so the extent of each block is visible while editing. A nested editor (in a plugin block with `Frame`) keeps its own gutter inside the frame. A `oneline` editor has no gutter.
 
 > **Missing theme**
 >

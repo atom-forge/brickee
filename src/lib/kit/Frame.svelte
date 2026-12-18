@@ -31,11 +31,11 @@
 	const fields = claimFields();
 </script>
 
-<!-- left padding: room for the inner blocks' handle bar (22px left of the row, which reaches 8px out); the fields reach
-     to the frame's edges, its padding taken back -->
-<div class="relative rounded-[10px] border border-frame pt-[0.8em] pr-[1.1em] pb-[0.4em] pl-[calc(30px+0.5em)]">
+<!-- left padding: a little air before the nested editor, which keeps its handles' gutter inside its own box; the fields
+     reach to the frame's edges, its padding taken back -->
+<div class="relative rounded-[10px] border border-frame pt-[0.8em] pr-[1.1em] pb-[0.4em] pl-[0.5em]">
 	{#if fields}
-		<div class="mt-[calc(-0.8em+4px)] mr-[calc(-1.1em+4px)] mb-[0.5em] ml-[calc(-30px-0.5em+4px)]">{@render fields()}</div>
+		<div class="mt-[calc(-0.8em+4px)] mr-[calc(-1.1em+4px)] mb-[0.5em] ml-[calc(-0.5em+4px)]">{@render fields()}</div>
 	{:else if heading || empty || image}
 		<div class="mr-[9em] mb-[0.3em] flex items-center gap-2 font-sans text-[13px] leading-[1.4] font-semibold text-surface-contrast">
 			{#if image}<img class="h-7 w-11 rounded object-cover" src={image} alt="" draggable="false" />{/if}

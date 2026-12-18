@@ -11,7 +11,7 @@
 </script>
 
 <div class="grid gap-6 md:grid-cols-2">
-	<div class="pl-6"><Editor bind:value {plugins} {inlinePlugins} /></div>
+	<Editor bind:value {plugins} {inlinePlugins} />
 	<article class="prose prose-stone max-w-none dark:prose-invert">
 		<Preview blocks={value} {plugins} {inlinePlugins} />
 	</article>

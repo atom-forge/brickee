@@ -49,7 +49,7 @@ A szerkesztő lebegő menüi (az eszköztár, a perjeles és az „Átalakítás
 
 A szerkesztő a színeit az `@atom-forge/ui` téma tokenjeiből veszi (`--color-surface`, `--color-frame`, `--color-muted-contrast`…), így követi a befogadó alkalmazás világos és sötét módját. Az előnézet keretei és képaláírásai az oldal szövegszínéből számolódnak.
 
-A blokkok fogantyúi a **szerkesztő dobozától balra**, egy kb. 22 px széles sávban jelennek meg: a szerkesztőt körülvevő elemnek legyen ennyi bal oldali paddingje, különben a fogantyúk kilógnak belőle.
+A blokkok fogantyúi **a szerkesztő dobozán belül**, annak bal oldali első 30 px-ében, egy guttersávban jelennek meg, így soha nem lógnak ki a körülvevő elemből, és a host oldalnak nem kell külön paddinget adnia nekik. Minden blokk fogantyúsávja mindig látszik, nagyon halványan, a blokk teljes magasságában, így szerkesztés közben látszik, meddig tart egy-egy blokk. A beágyazott szerkesztő (egy `Frame`-es plugin blokkban) a saját gutterét a kereten belül tartja. A `oneline` szerkesztőnek nincs guttere.
 
 > **Hiányzó téma**
 >

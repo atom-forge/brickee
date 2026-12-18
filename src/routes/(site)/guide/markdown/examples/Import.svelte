@@ -14,6 +14,5 @@
 		<textarea bind:value={text} rows="14" class="w-full rounded-lg border border-frame bg-surface p-3 font-mono text-xs"></textarea>
 		<Button onclick={load}>Import →</Button>
 	</div>
-	<!-- pl-6: room for the block handles, drawn left of the editor -->
-	<div class="pl-6"><Editor bind:value /></div>
+	<Editor bind:value />
 </div>

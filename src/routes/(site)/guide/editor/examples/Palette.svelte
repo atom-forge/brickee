@@ -7,5 +7,4 @@
 	let value = $state<StoredBlock[]>([{ type: 'md:p', indent: 0, text: 'Press `/` on an empty line: only paragraphs, subheadings, bullets and tables are offered.' }]);
 </script>
 
-<!-- pl-6: room for the block handles, drawn left of the editor -->
-<div class="pl-6"><Editor bind:value plugins={PLUGINS} {palette} /></div>
+<Editor bind:value plugins={PLUGINS} {palette} />

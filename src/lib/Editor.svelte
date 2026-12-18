@@ -1708,6 +1708,10 @@
 	// lines, the text field (placeholder, its inline code and links) and the type of each block.
 	$mono: ui-monospace, SFMono-Regular, Menlo, monospace;
 	$faint: rgba(120, 120, 140, 0.06);
+	// Always shown: the bar of every block, very faint, so the extent of each block is visible while editing.
+	$bar: rgba(120, 120, 140, 0.045);
+	// The handles' gutter (inside the editor's box): the 20px bar, the 2px gap and the row's 8px reach.
+	$gutter: 30px;
 
 	.editor {
 		--fg: var(--color-surface-contrast, #1d1d1f);
@@ -1725,6 +1729,9 @@
 		font-size: 17px;
 		line-height: 1.65;
 		padding-bottom: 6rem;
+		// The gutter of the block handles is part of the editor's box (also read-only, so the text does not move
+		// when that changes), so nothing sticks out on the left, and a nested editor keeps its handles inside its frame.
+		padding-left: $gutter;
 
 		// While sweeping over whole blocks, the browser must not keep extending its own text selection.
 		&.sweeping,
@@ -1738,6 +1745,7 @@
 		// One line: no room below for a next block.
 		&.oneline {
 			padding-bottom: 0;
+			padding-left: 0;
 		}
 	}
 
@@ -1772,10 +1780,11 @@
 			bottom: -2px;
 		}
 
-		// The mouse: a faint fill with the block's hover, stronger on the bar (and while dragging). The block with the
-		// typing caret (or the selected one): a thin frame instead (inset, so nothing moves).
+		// Every bar shows very faintly; the mouse: a stronger fill with the block's hover, stronger still on the bar
+		// (and while dragging). The block with the typing caret (or the selected one): a thin frame as well (inset, so
+		// nothing moves).
 		&:hover > .gutter .handle {
-			background: $faint;
+			background: rgba(120, 120, 140, 0.1);
 		}
 		&:focus-within > .gutter .handle,
 		&.selected > .gutter .handle {
@@ -1822,7 +1831,7 @@
 		height: 100%;
 		padding: 0;
 		border: 0;
-		background: transparent;
+		background: $bar;
 		font: inherit;
 		display: flex;
 		align-items: center;

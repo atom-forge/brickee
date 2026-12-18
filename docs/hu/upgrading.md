@@ -6,6 +6,20 @@ Ez a fejezet azokat a változásokat sorolja fel, amelyek teendőt igényelhetne
 
 A tőled semmit nem igénylő változások – új exportok, javítások, dokumentációfrissítések – csak a változásnaplóban (`CHANGELOG.md`, a csomaggal együtt szállítva) szerepelnek.
 
+## A 0.0.6-ról az Unreleasedre
+
+### A fogantyúk guttere a szerkesztő dobozán belül van
+
+A blokkfogantyúk eddig a szerkesztő dobozától kb. 22 px-re balra, egy guttersávban jelentek meg, ezért a hostnak ennyi paddinget kellett hagynia a szerkesztő körül, és a pluginok `Frame`-je maga foglalt helyet a beágyazott szerkesztő fogantyúinak. A gutter most a szerkesztő dobozának része: a szerkesztőnek 30 px bal oldali paddingje van (csak olvasható módban is, hogy a szöveg ne ugorjon, amikor ez változik; a `oneline` szerkesztőnek nincs), és minden blokk fogantyúsávja mindig látszik, nagyon halványan.
+
+| | Eddig | Most |
+|---|---|---|
+| Fogantyúk | 22 px-re a szerkesztő dobozától balra | A szerkesztő első 30 px-ében |
+| A blokkok szövege | A szerkesztő bal szélén | 30 px-re a szerkesztő bal szélétől |
+| A `Frame` bal paddingje | `30px + 0.5em` | `0.5em` (a guttert a beágyazott szerkesztő hozza) |
+
+**Teendő:** vedd ki a bal oldali paddinget, amelyet a fogantyúk miatt adtál a szerkesztő köré (például egy `pl-6` burkolót), különben a szöveg ennyivel beljebb kezdődik. Ha valamit a szerkesztő szövegéhez igazítasz, számolj a 30 px-es gutterrel. Az a plugin, amely a kit `Frame`-je helyett saját keretet tesz egy beágyazott `Editor` köré, már nem kell helyet hagyjon bal oldalt a beágyazott fogantyúknak.
+
 ## A 0.0.4-ről a 0.0.5-re
 
 ### Legalább 0.1.0-s `@atom-forge/ui` kell

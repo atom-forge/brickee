@@ -6,6 +6,20 @@ This chapter lists the changes that may require action when you move to a newer 
 
 Changes that need no action from you — new exports, fixes, documentation updates — are listed only in the changelog (`CHANGELOG.md`, shipped with the package).
 
+## From 0.0.6 to Unreleased
+
+### The handles' gutter is inside the editor's box
+
+The block handles were drawn in a gutter about 22 px left of the editor's box, so the host had to leave that much padding around the editor, and a plugin's `Frame` reserved room for the nested editor's handles itself. The gutter is now part of the editor's box: the editor has 30 px of left padding (read-only too, so the text does not move when that changes; a `oneline` editor has none), and every block's handle bar is always shown very faintly.
+
+| | Before | Now |
+|---|---|---|
+| Handles | 22 px left of the editor's box | In the editor's first 30 px |
+| Text of the blocks | At the editor's left edge | 30 px in from the editor's left edge |
+| `Frame` left padding | `30px + 0.5em` | `0.5em` (the nested editor brings its gutter) |
+
+**What to do:** remove the left padding you added around the editor for its handles (for example a `pl-6` wrapper), or the text starts that much further in. If you align something with the editor's text, account for the 30 px gutter. A plugin with its own frame around a nested `Editor` (instead of the kit's `Frame`) no longer needs room on the left for the nested handles.
+
 ## From 0.0.4 to 0.0.5
 
 ### `@atom-forge/ui` 0.1.0 or newer is required
