@@ -1,13 +1,13 @@
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
-	import { ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, Bold, Check, Code, Copy, GripVertical, Italic, Link, RemoveFormatting, Replace, Strikethrough, Subscript, Superscript, Trash2, Underline, Ungroup } from '@lucide/svelte';
+	import { ArrowDown, ArrowUp, Bold, Check, Code, Copy, GripVertical, Italic, Link, RemoveFormatting, Strikethrough, Subscript, Superscript, Trash2, Underline, Ungroup } from '@lucide/svelte';
 	import { rich, clean, textLen, splitAtCaret, atStart, atEnd, caretOffset, caretRect, caretAt, setCaret, removeBeforeCaret, onEdgeLine, focusAtEdge, toggleCode, plainText } from './dom';
 	import { fromMarkdown, fromStored, inlineElement, plainHtml, toMarkdown, toStored } from './markdown';
 	import { fromHtml } from './html';
 	import { useCodeLanguages } from './code';
 	import { provideText, useText, type Messages } from './i18n';
 	import { provideInlinePlugins, useInlinePlugins } from './inline-plugins';
-	import { PopupContainer, createPopupManager, getPopupManager, portal } from '@atom-forge/ui';
+	import { ContextMenu, PopupContainer, createPopupManager, getPopupManager, portal, type ContextMenuItemConfig } from '@atom-forge/ui';
 	import LinkPrompt from './LinkPrompt.svelte';
 	import PluginHost from './PluginHost.svelte';
 	import PropsBar from './PropsBar.svelte';
@@ -485,7 +485,7 @@
 			else if (k === '/') {
 				// The turn-into menu of this block, from the text.
 				selectOnly(b.id);
-				void openTurnByKey('types');
+				void openTurnByKey();
 			}
 			else if (k === 'a' && (!ce.textContent || getSelection()?.toString() === ce.textContent)) {
 				selA = value[0].id;
@@ -1034,7 +1034,9 @@
 		// From the keyboard on selected blocks: '/' or Ctrl+/ opens the turn-into menu, the menu key (Shift+F10) the block menu.
 		if (!readonly && (e.key === '/' || e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) {
 			e.preventDefault();
-			return void openTurnByKey(e.key === '/' ? 'types' : 'main');
+			if (e.key === '/') return void openTurnByKey();
+			const handle = root.querySelector(`[data-block="${selH}"] > .gutter .handle`);
+			return void (handle && openBlockMenu({ anchor: handle, align: 'side' }));
 		}
 		const mod = e.metaKey || e.ctrlKey;
 		const key = e.key;
@@ -1094,11 +1096,10 @@
 	}
 
 	/**
-	 * A click on the handle selects the block and opens its block menu (a second click closes it); shift extends the
-	 * selection instead.
+	 * A click on the handle selects the block and opens its block menu; shift extends the selection instead.
 	 */
 	function onHandleClick(e: MouseEvent, b: Block) {
-		if (turn && !e.shiftKey) return void (turn = null);
+		turn = null;
 		if (e.shiftKey && selA) {
 			selH = b.id;
 			blurActive();
@@ -1110,25 +1111,85 @@
 			blurActive();
 			root.focus({ preventScroll: true });
 		} else selectOnly(b.id);
-		openTurn(e.currentTarget as HTMLElement);
+		void openBlockMenu({ anchor: e.currentTarget as HTMLElement, align: 'side' });
 	}
 
-	/** The block menu (or right away its turn-into page) for the selected blocks, beside `anchor` (a handle). */
-	function openTurn(anchor: Element, page: MenuPage = 'main') {
+	/** The turn-into menu for the selected blocks, beside `anchor` (a handle). */
+	function openTurn(anchor: Element) {
 		const r = anchor.getBoundingClientRect();
-		openMenuAt(r.right + 6, r.top, r.bottom, page);
-	}
-	/** The menu at `x`, below `top`, or above `bottom` when there is no room below. */
-	function openMenuAt(x: number, top: number, bottom: number, page: MenuPage) {
-		const up = bottom + 340 > innerHeight && top > 340;
-		turn = { x: Math.min(x, innerWidth - 250), y: up ? bottom : top, up, index: 0, page, back: page === 'main' };
+		const up = r.bottom + 340 > innerHeight && r.top > 340;
+		turn = { x: Math.min(r.right + 6, innerWidth - 250), y: up ? r.bottom : r.top, up, index: 0 };
 	}
 
-	/** From the keyboard: the menu of the selected blocks, beside the handle of the selection's head. */
-	async function openTurnByKey(page: MenuPage) {
+	/** From the keyboard ('/'): the turn-into menu of the selected blocks, beside the handle of the selection's head. */
+	async function openTurnByKey() {
 		await tick();
 		const handle = selH ? root.querySelector(`[data-block="${selH}"] > .gutter .handle`) : null;
-		if (handle) openTurn(handle, page);
+		if (handle) openTurn(handle);
+	}
+
+	/** What a pick in the block menu does. */
+	type MenuPick = { k: 'add'; after: 0 | 1; item: PaletteItem } | { k: 'opt'; opt: TurnOption };
+
+	/**
+	 * The block menu of the selected blocks: the ui's context menu (its submenus open beside it). Add a block above or
+	 * below (a submenu of the block types), Turn into (a submenu of what they can become), Duplicate, Move up / down,
+	 * Unwrap, Delete. Text rows only: the ui's icon slot draws its own icon package, not @lucide/svelte.
+	 */
+	async function openBlockMenu(at: { anchor: Element; align: 'side' } | { pos: { clientX: number; clientY: number } }) {
+		const sel = selected;
+		if (!sel.length) return;
+		const { types, acts } = menuSets;
+		// The rows act themselves and close this editor's popup: a resolving row would resolve the app's root popup
+		// manager, not this editor's own one.
+		const pick = (v: MenuPick) => ({
+			onclick: () => {
+				popups.close();
+				if (v.k === 'add') void addTyped(v.after ? sel[sel.length - 1] : sel[0], v.after, v.item);
+				else applyOption(v.opt, sel);
+			}
+		});
+		const addRows = (after: 0 | 1): ContextMenuItemConfig[] => items.map((item) => ({ label: item.label, ...pick({ k: 'add', after, item }) }));
+		const row = (opt: TurnOption): ContextMenuItemConfig => {
+			const v = optionView(opt);
+			return {
+				label: v.label,
+				disabled: 'current' in opt && opt.current,
+				warning: opt.kind === 'delete',
+				...pick({ k: 'opt', opt })
+			};
+		};
+		const config: ContextMenuItemConfig[] = [
+			{ label: tr('Add a block above'), submenu: addRows(0) },
+			{ label: tr('Add a block below'), submenu: addRows(1) }
+		];
+		if (types.length) config.push({ label: tr('Turn into'), submenu: types.map(row) });
+		config.push({ separator: true });
+		for (const o of acts) {
+			if (o.kind === 'delete') config.push({ separator: true });
+			config.push(row(o));
+		}
+		await popups.open.component(ContextMenu, { config }, at);
+	}
+
+	/** A new block of `item` above (`after` 0) or below (1) `b`: text gets the caret, a plugin block is selected. */
+	async function addTyped(b: Block, after: 0 | 1, item: PaletteItem) {
+		const plugin = pluginOf(item.id);
+		const nb = plugin
+			? newBlock('plugin', '', {
+					plugin: plugin.type,
+					indent: b.indent,
+					props: plugin.props(),
+					...(plugin.content === 'blocks' ? { blocks: [{ type: 'md:p', text: '', indent: 0 }] } : {})
+				})
+			: newBlock('p', '', { indent: b.indent });
+		if (plugin) fresh.add(nb.id);
+		else convert(nb, item.id.slice(MD.length) as BlockType);
+		mutate(() => insertAt(idx(b.id) + after, nb));
+		selA = selH = null;
+		await tick();
+		if (plugin || nb.type === 'hr') selectOnly(nb.id);
+		else focusBlock(nb.id, 'start');
 	}
 
 	/**
@@ -1147,7 +1208,7 @@
 			blurActive();
 			root.focus({ preventScroll: true });
 		} else selectOnly(id);
-		openMenuAt(e.clientX, e.clientY, e.clientY, 'main');
+		void openBlockMenu({ pos: e });
 	}
 
 	/* ------------------------------------------------------ properties panel */
@@ -1219,19 +1280,14 @@
 		| { kind: 'type'; item: PaletteItem; type: BlockType; current: boolean; lossy: boolean }
 		| { kind: 'wrap'; item: PaletteItem; plugin: BlockPlugin; current: boolean }
 		| { kind: 'retype'; item: PaletteItem; plugin: BlockPlugin; current: boolean }
-		| { kind: 'above' }
-		| { kind: 'below' }
-		| { kind: 'into' }
 		| { kind: 'duplicate' }
 		| { kind: 'up' }
 		| { kind: 'down' }
 		| { kind: 'unwrap' }
 		| { kind: 'delete' };
 
-	// The block menu has two pages: its actions ('main'), and the types the blocks can turn into ('types', reached
-	// from its Turn into row, or right away with '/'). `back`: the types page was opened from the actions page.
-	type MenuPage = 'main' | 'types';
-	let turn = $state<{ x: number; y: number; up: boolean; index: number; page: MenuPage; back: boolean } | null>(null);
+	// The turn-into menu from the keyboard ('/'); the handle and the right click open the block menu (openBlockMenu).
+	let turn = $state<{ x: number; y: number; up: boolean; index: number } | null>(null);
 
 	/** Null for an unknown plugin type: it can only be deleted. */
 	const contentOf = (b: Block): Content | null =>
@@ -1272,9 +1328,7 @@
 			const lossy = to === 'plain' && sel.some((b) => contentOf(b) === 'text' && formatted(b.html));
 			out.push({ kind: 'type', item, type, current: single?.type === type, lossy });
 		}
-		const acts: TurnOption[] = [{ kind: 'above' }, { kind: 'below' }];
-		if (out.length) acts.push({ kind: 'into' });
-		acts.push({ kind: 'duplicate' });
+		const acts: TurnOption[] = [{ kind: 'duplicate' }];
 		// Moving without dragging (touch, keyboard).
 		const at = value.findIndex((b) => selSet.has(b.id));
 		const end = value.length - 1 - [...value].reverse().findIndex((b) => selSet.has(b.id));
@@ -1284,8 +1338,8 @@
 		acts.push({ kind: 'delete' });
 		return { types: out, acts };
 	});
-	/** The rows of the menu's open page. */
-	const turnOptions = $derived(turn?.page === 'types' ? menuSets.types : menuSets.acts);
+	/** The rows of the turn-into menu. */
+	const turnOptions = $derived(menuSets.types);
 
 	$effect(() => {
 		if (!selA) turn = null;
@@ -1293,19 +1347,11 @@
 
 	function applyTurn(n: number) {
 		const opt = turnOptions[n];
-		if (opt?.kind === 'into') {
-			if (turn) {
-				turn.page = 'types';
-				turn.index = 0;
-				turn.back = true;
-			}
-			return;
-		}
 		turn = null;
-		if (!opt) return;
-		const sel = selected;
-		if (opt.kind === 'above') return void addNear(sel[0], 0);
-		if (opt.kind === 'below') return void addNear(sel[sel.length - 1], 1);
+		if (opt) applyOption(opt, selected);
+	}
+
+	function applyOption(opt: TurnOption, sel: Block[]) {
 		if (opt.kind === 'duplicate') return duplicate(sel);
 		if (opt.kind === 'delete') return deleteSelected();
 		if (opt.kind === 'up' || opt.kind === 'down') return nudge([...selSet], opt.kind === 'up' ? -1 : 1);
@@ -1386,16 +1432,12 @@
 			warn: 'lossy' in o && o.lossy,
 			danger: o.kind === 'delete',
 			current: 'current' in o && o.current,
-			// on the actions page: a line above Duplicate and above Delete
-			gap: n > 0 && (o.kind === 'duplicate' || o.kind === 'delete')
+			gap: false
 		}))
 	);
 	function optionView(o: TurnOption): { icon: Icon; label: string; hint: string } {
 		const n = selected.length;
 		if (o.kind === 'delete') return { icon: Trash2, label: tr('Delete'), hint: n > 1 ? tr('{n} blocks', { n }) : tr('Remove this block') };
-		if (o.kind === 'above') return { icon: ArrowUpToLine, label: tr('Add a block above'), hint: '' };
-		if (o.kind === 'below') return { icon: ArrowDownToLine, label: tr('Add a block below'), hint: '' };
-		if (o.kind === 'into') return { icon: Replace, label: tr('Turn into'), hint: '›' };
 		if (o.kind === 'duplicate') return { icon: Copy, label: tr('Duplicate'), hint: n > 1 ? tr('{n} blocks', { n }) : '' };
 		if (o.kind === 'up') return { icon: ArrowUp, label: tr('Move up'), hint: 'Ctrl+Shift+↑' };
 		if (o.kind === 'down') return { icon: ArrowDown, label: tr('Move down'), hint: 'Ctrl+Shift+↓' };
@@ -1410,12 +1452,8 @@
 		const turnCount = turnOptions.length;
 		if (e.key === 'ArrowDown') turn.index = (turn.index + 1) % turnCount;
 		else if (e.key === 'ArrowUp') turn.index = (turn.index - 1 + turnCount) % turnCount;
-		else if (e.key === 'Enter' || (e.key === 'ArrowRight' && turnOptions[turn.index]?.kind === 'into')) applyTurn(turn.index);
-		else if ((e.key === 'Escape' || e.key === 'ArrowLeft') && turn.page === 'types' && turn.back) {
-			// back to the actions page, on its Turn into row
-			turn.page = 'main';
-			turn.index = Math.max(0, menuSets.acts.findIndex((o) => o.kind === 'into'));
-		} else if (e.key === 'Escape') turn = null;
+		else if (e.key === 'Enter') applyTurn(turn.index);
+		else if (e.key === 'Escape') turn = null;
 		else return false;
 		e.preventDefault();
 		return true;
@@ -1495,25 +1533,6 @@
 
 	/* ------------------------------------------------------------------- misc */
 
-	/**
-	 * Add a block above (`after` 0) or below (1): a new paragraph (below an empty paragraph: that one) with the slash
-	 * menu open, to pick its type.
-	 */
-	async function addNear(b: Block, after: 0 | 1) {
-		let target = b;
-		if (!(after && b.type === 'p' && !b.html)) {
-			target = newBlock('p', '', { indent: b.indent });
-			const i = idx(b.id);
-			mutate(() => insertAt(i + after, target));
-		}
-		selA = selH = null;
-		await tick();
-		const ce = el(target.id);
-		if (!ce) return;
-		setCaret(ce, 'end');
-		document.execCommand('insertText', false, '/');
-	}
-
 	/** Copies of the blocks right after them (with their nested blocks), selected. */
 	function duplicate(sel: Block[]) {
 		if (!sel.length) return;
@@ -1541,7 +1560,7 @@
 	onselectionchange={onSelChange}
 	onmousedown={(e) => {
 		const t = e.target as Element;
-		// (a row of the menu that its own pick removed, such as Turn into opening its page, is not outside it)
+		// (a row that its own pick removed from the menu is not outside it)
 		if (turn && t.isConnected && !t.closest('.menu.turn') && !t.closest('.grab')) turn = null;
 	}}
 />
@@ -1718,8 +1737,8 @@
 			x={turn.x}
 			y={turn.y}
 			up={turn.up}
-			caption={turn.page === 'types' ? tr('Turn into') : undefined}
-			label={turn.page === 'types' ? tr('Turn into') : tr('Block menu')}
+			caption={tr('Turn into')}
+			label={tr('Turn into')}
 			onpick={applyTurn}
 			onhover={(n) => turn && (turn.index = n)}
 		/>

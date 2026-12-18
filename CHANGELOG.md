@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The block menu is the `@atom-forge/ui` context menu, with real submenus beside it: *Add a block above ›* and *Add a block below ›* list the block types (the new block is made in that type right away), *Turn into ›* what the blocks can become; then *Duplicate*, *Move up* / *down*, *Unwrap* and *Delete*. The menu's in-place second page is gone; `/` on selected blocks still opens the editor's own turn-into menu for the keyboard. Documented in the book (the editor and the preview) and the docs.
+
 ## [0.0.7] - 2026-12-18
 
 ### Added
