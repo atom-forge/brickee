@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The upgrading chapter's *Unreleased* section is now *From 0.0.6 to 0.0.7*.
 - **Breaking:** the block handles' gutter is inside the editor's box: the editor has 30 px of left padding (also read-only; none in `oneline`), so the handles no longer stick out on the left and the host needs no padding for them. Every block's handle bar is always shown very faintly, the full height of the block, so block extents are visible while editing (stronger on hover). The kit's `Frame` no longer reserves room for the nested handles (left padding `0.5em`): the nested editor keeps its gutter inside the frame. The showcase examples lose their `pl-6` wrappers. Documented in the book (getting started, pitfalls, upgrading), the docs and `README-AI.md`; see the upgrading chapter.
 
 ## [0.0.6] - 2026-11-26
