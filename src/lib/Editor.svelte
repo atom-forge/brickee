@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
-	import { ArrowDown, ArrowUp, Bold, Check, Code, GripVertical, Italic, Link, Plus, RemoveFormatting, Replace, Strikethrough, Subscript, Superscript, Trash2, Underline, Ungroup } from '@lucide/svelte';
+	import { ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, Bold, Check, Code, Copy, GripVertical, Italic, Link, RemoveFormatting, Replace, Strikethrough, Subscript, Superscript, Trash2, Underline, Ungroup } from '@lucide/svelte';
 	import { rich, clean, textLen, splitAtCaret, atStart, atEnd, caretOffset, caretRect, caretAt, setCaret, removeBeforeCaret, onEdgeLine, focusAtEdge, toggleCode, plainText } from './dom';
 	import { fromMarkdown, fromStored, inlineElement, plainHtml, toMarkdown, toStored } from './markdown';
 	import { fromHtml } from './html';
@@ -485,7 +485,7 @@
 			else if (k === '/') {
 				// The turn-into menu of this block, from the text.
 				selectOnly(b.id);
-				void openTurnByKey();
+				void openTurnByKey('types');
 			}
 			else if (k === 'a' && (!ce.textContent || getSelection()?.toString() === ce.textContent)) {
 				selA = value[0].id;
@@ -999,12 +999,6 @@
 		else focusBlock(t.id, first > 0 ? 'end' : 'start');
 	}
 
-	/** The bubble's delete: the whole block selection if this block is in it, otherwise just this block. */
-	function deleteBlock(b: Block) {
-		if (!selSet.has(b.id)) selectOnly(b.id);
-		deleteSelected();
-	}
-
 	function nudge(ids: string[], dir: -1 | 1) {
 		const pos = value.map((b, i) => (ids.includes(b.id) ? i : -1)).filter((i) => i >= 0);
 		if (!pos.length) return;
@@ -1037,10 +1031,10 @@
 		// a one-line editor has no block selection
 		if (oneline || e.target !== root || !selSet.size || !selH) return;
 		if (onTurnKey(e)) return;
-		// The turn-into menu from the keyboard: '/' or Ctrl+/ (also the menu key, Shift+F10) on selected blocks.
+		// From the keyboard on selected blocks: '/' or Ctrl+/ opens the turn-into menu, the menu key (Shift+F10) the block menu.
 		if (!readonly && (e.key === '/' || e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) {
 			e.preventDefault();
-			return void openTurnByKey();
+			return void openTurnByKey(e.key === '/' ? 'types' : 'main');
 		}
 		const mod = e.metaKey || e.ctrlKey;
 		const key = e.key;
@@ -1099,8 +1093,12 @@
 		if (cut) deleteSelected();
 	}
 
-	/** A click on the handle selects the block (shift: extends the selection); the menu comes from the bubble (openTurn). */
-	function onHandleClick(e: MouseEvent, b: Block, menu = false) {
+	/**
+	 * A click on the handle selects the block and opens its block menu (a second click closes it); shift extends the
+	 * selection instead.
+	 */
+	function onHandleClick(e: MouseEvent, b: Block) {
+		if (turn && !e.shiftKey) return void (turn = null);
 		if (e.shiftKey && selA) {
 			selH = b.id;
 			blurActive();
@@ -1112,21 +1110,44 @@
 			blurActive();
 			root.focus({ preventScroll: true });
 		} else selectOnly(b.id);
-		if (menu) openTurn(e.currentTarget as HTMLElement);
+		openTurn(e.currentTarget as HTMLElement);
 	}
 
-	/** The turn-into menu for the selected blocks, beside `anchor` (a handle, a bubble button). */
-	function openTurn(anchor: Element) {
+	/** The block menu (or right away its turn-into page) for the selected blocks, beside `anchor` (a handle). */
+	function openTurn(anchor: Element, page: MenuPage = 'main') {
 		const r = anchor.getBoundingClientRect();
-		const up = r.bottom + 340 > innerHeight && r.top > 340;
-		turn = { x: Math.min(r.right + 6, innerWidth - 250), y: up ? r.bottom : r.top, up, index: 0 };
+		openMenuAt(r.right + 6, r.top, r.bottom, page);
+	}
+	/** The menu at `x`, below `top`, or above `bottom` when there is no room below. */
+	function openMenuAt(x: number, top: number, bottom: number, page: MenuPage) {
+		const up = bottom + 340 > innerHeight && top > 340;
+		turn = { x: Math.min(x, innerWidth - 250), y: up ? bottom : top, up, index: 0, page, back: page === 'main' };
 	}
 
-	/** From the keyboard: the turn-into menu of the selected blocks, beside the handle of the selection's head. */
-	async function openTurnByKey() {
+	/** From the keyboard: the menu of the selected blocks, beside the handle of the selection's head. */
+	async function openTurnByKey(page: MenuPage) {
 		await tick();
 		const handle = selH ? root.querySelector(`[data-block="${selH}"] > .gutter .handle`) : null;
-		if (handle) openTurn(handle);
+		if (handle) openTurn(handle, page);
+	}
+
+	/**
+	 * A right click on a block: its block menu at the pointer. In the text of a block that is not selected the browser's
+	 * own menu stays (spelling, copy and paste); a nested editor handles its own blocks.
+	 */
+	function onContext(e: MouseEvent) {
+		if (readonly || oneline) return;
+		const t = e.target as Element;
+		const row = ownRow(t);
+		const id = row?.dataset.block;
+		if (!id || (!selSet.has(id) && t.closest('[contenteditable="true"], input, textarea, select'))) return;
+		e.preventDefault();
+		e.stopPropagation();
+		if (selSet.has(id)) {
+			blurActive();
+			root.focus({ preventScroll: true });
+		} else selectOnly(id);
+		openMenuAt(e.clientX, e.clientY, e.clientY, 'main');
 	}
 
 	/* ------------------------------------------------------ properties panel */
@@ -1198,12 +1219,19 @@
 		| { kind: 'type'; item: PaletteItem; type: BlockType; current: boolean; lossy: boolean }
 		| { kind: 'wrap'; item: PaletteItem; plugin: BlockPlugin; current: boolean }
 		| { kind: 'retype'; item: PaletteItem; plugin: BlockPlugin; current: boolean }
+		| { kind: 'above' }
+		| { kind: 'below' }
+		| { kind: 'into' }
+		| { kind: 'duplicate' }
 		| { kind: 'up' }
 		| { kind: 'down' }
 		| { kind: 'unwrap' }
 		| { kind: 'delete' };
 
-	let turn = $state<{ x: number; y: number; up: boolean; index: number } | null>(null);
+	// The block menu has two pages: its actions ('main'), and the types the blocks can turn into ('types', reached
+	// from its Turn into row, or right away with '/'). `back`: the types page was opened from the actions page.
+	type MenuPage = 'main' | 'types';
+	let turn = $state<{ x: number; y: number; up: boolean; index: number; page: MenuPage; back: boolean } | null>(null);
 
 	/** Null for an unknown plugin type: it can only be deleted. */
 	const contentOf = (b: Block): Content | null =>
@@ -1215,9 +1243,9 @@
 	/** A block's palette id (as stored: 'md:p', or the plugin's type). */
 	const paletteId = (b: Block) => (b.type === 'plugin' ? (b.plugin ?? '') : MD + b.type);
 
-	const turnOptions = $derived.by((): TurnOption[] => {
+	const menuSets = $derived.by((): { types: TurnOption[]; acts: TurnOption[] } => {
 		const sel = selected;
-		if (!sel.length) return [];
+		if (!sel.length) return { types: [], acts: [] };
 		const kinds = sel.map(contentOf);
 		const known = kinds.every((k) => k !== null);
 		// No nested blocks among them: these can change type or be wrapped.
@@ -1244,15 +1272,20 @@
 			const lossy = to === 'plain' && sel.some((b) => contentOf(b) === 'text' && formatted(b.html));
 			out.push({ kind: 'type', item, type, current: single?.type === type, lossy });
 		}
+		const acts: TurnOption[] = [{ kind: 'above' }, { kind: 'below' }];
+		if (out.length) acts.push({ kind: 'into' });
+		acts.push({ kind: 'duplicate' });
 		// Moving without dragging (touch, keyboard).
 		const at = value.findIndex((b) => selSet.has(b.id));
 		const end = value.length - 1 - [...value].reverse().findIndex((b) => selSet.has(b.id));
-		if (at > 0) out.push({ kind: 'up' });
-		if (end < value.length - 1) out.push({ kind: 'down' });
-		if (known && kinds.includes('blocks')) out.push({ kind: 'unwrap' });
-		out.push({ kind: 'delete' });
-		return out;
+		if (at > 0) acts.push({ kind: 'up' });
+		if (end < value.length - 1) acts.push({ kind: 'down' });
+		if (known && kinds.includes('blocks')) acts.push({ kind: 'unwrap' });
+		acts.push({ kind: 'delete' });
+		return { types: out, acts };
 	});
+	/** The rows of the menu's open page. */
+	const turnOptions = $derived(turn?.page === 'types' ? menuSets.types : menuSets.acts);
 
 	$effect(() => {
 		if (!selA) turn = null;
@@ -1260,9 +1293,20 @@
 
 	function applyTurn(n: number) {
 		const opt = turnOptions[n];
+		if (opt?.kind === 'into') {
+			if (turn) {
+				turn.page = 'types';
+				turn.index = 0;
+				turn.back = true;
+			}
+			return;
+		}
 		turn = null;
 		if (!opt) return;
 		const sel = selected;
+		if (opt.kind === 'above') return void addNear(sel[0], 0);
+		if (opt.kind === 'below') return void addNear(sel[sel.length - 1], 1);
+		if (opt.kind === 'duplicate') return duplicate(sel);
 		if (opt.kind === 'delete') return deleteSelected();
 		if (opt.kind === 'up' || opt.kind === 'down') return nudge([...selSet], opt.kind === 'up' ? -1 : 1);
 		if (opt.kind === 'unwrap') return unwrap(sel);
@@ -1329,18 +1373,11 @@
 	}
 
 	// Looks shared by several elements (Tailwind; whole class names, so Tailwind finds them).
-	/** The block actions in the bubble: inverted, the theme's text colour as the background. */
-	const BUBBLE =
-		'flex h-[26px] w-7 cursor-pointer items-center justify-center border-0 bg-surface-contrast p-0 text-surface shadow-[0_4px_12px_rgb(0_0_0/0.2)] first:rounded-l-md first:pl-0.5 last:rounded-r-md last:pr-0.5 hover:bg-[color-mix(in_srgb,var(--color-surface-contrast,#1d1d1f)_82%,var(--color-surface,#fff))]';
-	const BUBBLE_DELETE =
-		'flex h-[26px] w-7 cursor-pointer items-center justify-center border-0 bg-surface-contrast p-0 text-surface shadow-[0_4px_12px_rgb(0_0_0/0.2)] first:rounded-l-md first:pl-0.5 last:rounded-r-md last:pr-0.5 hover:bg-[#c62828]';
 	/** A block's small label (its type, a code block's language). */
 	const TAG =
 		'max-w-[18em] overflow-hidden rounded-[5px] px-1.5 py-px font-mono text-[11px] leading-[1.5] font-medium text-ellipsis whitespace-nowrap text-muted-contrast select-none';
 
 	const optionKey = (o: TurnOption) => ('item' in o ? o.kind + ':' + o.item.id : o.kind);
-	/** The actions after the types: a line above the first of them. */
-	const ACTIONS = new Set<TurnOption['kind']>(['up', 'down', 'unwrap', 'delete']);
 	/** The turn-into options as menu rows. */
 	const turnRows = $derived(
 		turnOptions.map((o, n): MenuRow => ({
@@ -1349,12 +1386,17 @@
 			warn: 'lossy' in o && o.lossy,
 			danger: o.kind === 'delete',
 			current: 'current' in o && o.current,
-			gap: ACTIONS.has(o.kind) && n > 0 && !ACTIONS.has(turnOptions[n - 1].kind)
+			// on the actions page: a line above Duplicate and above Delete
+			gap: n > 0 && (o.kind === 'duplicate' || o.kind === 'delete')
 		}))
 	);
 	function optionView(o: TurnOption): { icon: Icon; label: string; hint: string } {
 		const n = selected.length;
 		if (o.kind === 'delete') return { icon: Trash2, label: tr('Delete'), hint: n > 1 ? tr('{n} blocks', { n }) : tr('Remove this block') };
+		if (o.kind === 'above') return { icon: ArrowUpToLine, label: tr('Add a block above'), hint: '' };
+		if (o.kind === 'below') return { icon: ArrowDownToLine, label: tr('Add a block below'), hint: '' };
+		if (o.kind === 'into') return { icon: Replace, label: tr('Turn into'), hint: '›' };
+		if (o.kind === 'duplicate') return { icon: Copy, label: tr('Duplicate'), hint: n > 1 ? tr('{n} blocks', { n }) : '' };
 		if (o.kind === 'up') return { icon: ArrowUp, label: tr('Move up'), hint: 'Ctrl+Shift+↑' };
 		if (o.kind === 'down') return { icon: ArrowDown, label: tr('Move down'), hint: 'Ctrl+Shift+↓' };
 		if (o.kind === 'unwrap') return { icon: Ungroup, label: tr('Unwrap'), hint: tr('Move the inner blocks out') };
@@ -1368,8 +1410,12 @@
 		const turnCount = turnOptions.length;
 		if (e.key === 'ArrowDown') turn.index = (turn.index + 1) % turnCount;
 		else if (e.key === 'ArrowUp') turn.index = (turn.index - 1 + turnCount) % turnCount;
-		else if (e.key === 'Enter') applyTurn(turn.index);
-		else if (e.key === 'Escape') turn = null;
+		else if (e.key === 'Enter' || (e.key === 'ArrowRight' && turnOptions[turn.index]?.kind === 'into')) applyTurn(turn.index);
+		else if ((e.key === 'Escape' || e.key === 'ArrowLeft') && turn.page === 'types' && turn.back) {
+			// back to the actions page, on its Turn into row
+			turn.page = 'main';
+			turn.index = Math.max(0, menuSets.acts.findIndex((o) => o.kind === 'into'));
+		} else if (e.key === 'Escape') turn = null;
 		else return false;
 		e.preventDefault();
 		return true;
@@ -1449,19 +1495,33 @@
 
 	/* ------------------------------------------------------------------- misc */
 
-	/** The + button: a new paragraph below (or this one, if it is an empty paragraph) with the block menu open. */
-	async function addBelow(b: Block) {
+	/**
+	 * Add a block above (`after` 0) or below (1): a new paragraph (below an empty paragraph: that one) with the slash
+	 * menu open, to pick its type.
+	 */
+	async function addNear(b: Block, after: 0 | 1) {
 		let target = b;
-		if (!(b.type === 'p' && !b.html)) {
+		if (!(after && b.type === 'p' && !b.html)) {
 			target = newBlock('p', '', { indent: b.indent });
 			const i = idx(b.id);
-			mutate(() => insertAt(i + 1, target));
+			mutate(() => insertAt(i + after, target));
 		}
+		selA = selH = null;
 		await tick();
 		const ce = el(target.id);
 		if (!ce) return;
 		setCaret(ce, 'end');
 		document.execCommand('insertText', false, '/');
+	}
+
+	/** Copies of the blocks right after them (with their nested blocks), selected. */
+	function duplicate(sel: Block[]) {
+		if (!sel.length) return;
+		const copies = sel.map((b) => blockOf($state.snapshot(toStored(b)) as StoredBlock));
+		const at = idx(sel[sel.length - 1].id) + 1;
+		mutate(() => insertAt(at, ...copies));
+		selA = copies[0].id;
+		selH = copies[copies.length - 1].id;
 	}
 
 	function tailClick() {
@@ -1481,7 +1541,8 @@
 	onselectionchange={onSelChange}
 	onmousedown={(e) => {
 		const t = e.target as Element;
-		if (turn && !t.closest('.menu.turn') && !t.closest('.grab')) turn = null;
+		// (a row of the menu that its own pick removed, such as Turn into opening its page, is not outside it)
+		if (turn && t.isConnected && !t.closest('.menu.turn') && !t.closest('.grab')) turn = null;
 	}}
 />
 
@@ -1497,7 +1558,10 @@
 	oncopy={(e) => onCopy(e)}
 	oncut={(e) => onCopy(e, true)}
 	onpaste={onRootPaste}
+	oncontextmenu={onContext}
 	onmousedown={(e) => {
+		// a right click keeps the selection: its block menu acts on it
+		if (e.button === 2) return;
 		if (selA && !(e.target as HTMLElement).closest('.grab')) selA = selH = null;
 		if (!oneline) sweep.start(e);
 	}}
@@ -1520,45 +1584,20 @@
 			{#if !readonly && !oneline}
 				<div class="gutter">
 					<!-- The handle: a bar the full height of the block (so it shows what a drag moves), the grip icon in its
-					     middle. Drag to move, click for the turn-into menu. Hovering it shows a small dark bubble on its right
-					     with the block actions (add a block below, turn into, delete). -->
+					     middle. Drag to move, click for the block menu (add above or below, turn into, duplicate, move,
+					     delete; also from a right click on the block). -->
 					<div class="grab">
 						<button
 							type="button"
 							class="handle"
 							draggable="true"
 							tabindex="-1"
-							title={tr('Drag to move, click to select')}
-							aria-label={tr('Select the block')}
+							title={tr('Drag to move, click for the block menu')}
+							aria-label={tr('Block menu')}
+							aria-haspopup="listbox"
 							ondragstart={(e) => drag.start(e, b.id)}
 							onclick={(e) => onHandleClick(e, b)}><span class="grip"><GripVertical size={16} /></span></button
 						>
-						<div class="bubble" role="toolbar" aria-label={tr('Block actions')}>
-							<button
-								type="button"
-								class={BUBBLE}
-								title={tr('Add a block below')}
-								aria-label={tr('Add a block below')}
-								onmousedown={(e) => e.preventDefault()}
-								onclick={() => addBelow(b)}><Plus size={15} /></button
-							>
-							<button
-								type="button"
-								class={BUBBLE}
-								title={tr('Turn into')}
-								aria-label={tr('Turn into')}
-								onmousedown={(e) => e.preventDefault()}
-								onclick={(e) => onHandleClick(e, b, true)}><Replace size={15} /></button
-							>
-							<button
-								type="button"
-								class={BUBBLE_DELETE}
-								title={tr('Delete')}
-								aria-label={tr('Delete')}
-								onmousedown={(e) => e.preventDefault()}
-								onclick={() => deleteBlock(b)}><Trash2 size={15} /></button
-							>
-						</div>
 					</div>
 				</div>
 			{/if}
@@ -1679,8 +1718,8 @@
 			x={turn.x}
 			y={turn.y}
 			up={turn.up}
-			caption={turnOptions[0] && !ACTIONS.has(turnOptions[0].kind) ? tr('Turn into') : undefined}
-			label={tr('Turn into')}
+			caption={turn.page === 'types' ? tr('Turn into') : undefined}
+			label={turn.page === 'types' ? tr('Turn into') : tr('Block menu')}
 			onpick={applyTurn}
 			onhover={(n) => turn && (turn.index = n)}
 		/>
@@ -1704,7 +1743,7 @@
 {#if !nested}<div class="contents" use:portal><PopupContainer /></div>{/if}
 
 <style lang="scss">
-	// What utility classes do not express: the theme variables, the row's states driving its handle and bubble, the drop
+	// What utility classes do not express: the theme variables, the row's states driving its handle, the drop
 	// lines, the text field (placeholder, its inline code and links) and the type of each block.
 	$mono: ui-monospace, SFMono-Regular, Menlo, monospace;
 	$faint: rgba(120, 120, 140, 0.06);
@@ -1844,7 +1883,7 @@
 			background 0.12s,
 			box-shadow 0.12s;
 	}
-	// The grip icon shows with the block's hover, caret or selection; the bubble comes only from the icon.
+	// The grip icon shows with the block's hover, caret or selection.
 	.grip {
 		width: 20px;
 		height: 20px;
@@ -1857,57 +1896,6 @@
 	.grab {
 		position: relative;
 		height: 100%;
-	}
-
-	// The block actions: a dark bubble right of the handle, over the start of the block. Its left padding bridges the
-	// gap, so the pointer can move from the handle into it without it closing.
-	.bubble {
-		position: absolute;
-		left: 100%;
-		top: 50%;
-		z-index: 30;
-		display: flex;
-		padding-left: 6px;
-		translate: 0 -50%;
-		opacity: 0;
-		visibility: hidden;
-		transition:
-			opacity 0.12s,
-			visibility 0s 0.12s;
-
-		// its arrow
-		&::before {
-			content: '';
-			position: absolute;
-			left: 2px;
-			top: 50%;
-			translate: 0 -50%;
-			border: 4px solid transparent;
-			border-right-color: var(--color-surface-contrast, #1d1d1f);
-			border-left: 0;
-		}
-		.grab:has(.grip:hover) &,
-		.grab:focus-within &,
-		&:hover {
-			opacity: 1;
-			visibility: visible;
-			transition-delay: 0.15s, 0s;
-		}
-		// Touch screens have no hover: a tapped (selected) block shows its actions.
-		@media (hover: none) {
-			.row.selected > .gutter & {
-				opacity: 1;
-				visibility: visible;
-			}
-		}
-		// Hidden from the press on (so it is not in the drag image) and while sweeping. Only visibility changes here: a
-		// layout change inside the row while the drag starts makes Chrome cancel the drag.
-		.handle:active ~ &,
-		.editor.sweeping & {
-			opacity: 0;
-			visibility: hidden;
-			transition: none;
-		}
 	}
 
 	.body {

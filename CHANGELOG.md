@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The block menu: a click on a block's handle (or a right click on the block) opens it with *Add a block above* / *below*, *Turn into ›* (the turn-into types on a second page, `←` or `Esc` goes back), *Duplicate*, *Move up* / *down*, *Unwrap* and *Delete*. In the text of a block that is not selected the right click keeps the browser's menu; the menu key (`Shift+F10`) opens it from the keyboard, `/` still opens the turn-into types right away. It replaces the dark bubble of block actions beside the handle, and a handle click no longer only selects. New Hungarian texts. Documented in the book (the editor and the preview) and the docs.
+
 ### Changed
 
 - **Breaking:** the block handles' gutter is inside the editor's box: the editor has 30 px of left padding (also read-only; none in `oneline`), so the handles no longer stick out on the left and the host needs no padding for them. Every block's handle bar is always shown very faintly, the full height of the block, so block extents are visible while editing (stronger on hover). The kit's `Frame` no longer reserves room for the nested handles (left padding `0.5em`): the nested editor keeps its gutter inside the frame. The showcase examples lose their `pl-6` wrappers. Documented in the book (getting started, pitfalls, upgrading), the docs and `README-AI.md`; see the upgrading chapter.
