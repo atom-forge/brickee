@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.0.7] - 2026-12-18
+
 ### Added
 
 - The block menu: a click on a block's handle (or a right click on the block) opens it with *Add a block above* / *below*, *Turn into ›* (the turn-into types on a second page, `←` or `Esc` goes back), *Duplicate*, *Move up* / *down*, *Unwrap* and *Delete*. In the text of a block that is not selected the right click keeps the browser's menu; the menu key (`Shift+F10`) opens it from the keyboard, `/` still opens the turn-into types right away. It replaces the dark bubble of block actions beside the handle, and a handle click no longer only selects. New Hungarian texts. Documented in the book (the editor and the preview) and the docs.
